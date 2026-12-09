@@ -1,0 +1,495 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted Band Admin record granting RBAC administration rights for Bandlinkz.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified administrator email address.",
+          "maxLength": 254
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of the administrator who granted this role.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "MemberAccount": {
+      "title": "MemberAccount",
+      "description": "Private, PII-isolated band member account initialized with zero placeholders and all optional features and Sharron AI permissions set to off.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the band member.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name (empty until provided by the member).",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "bandMemberId": {
+          "type": "string",
+          "description": "Assigned band lineup slot ID.",
+          "enum": ["maya", "marcus", "elena", "devon", "unassigned"]
+        },
+        "role": {
+          "type": "string",
+          "description": "RBAC access role enforced by Firestore rules.",
+          "enum": ["Band Admin", "Band Member", "Tour Manager"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Account verification and access state.",
+          "enum": ["pending", "active", "suspended"]
+        },
+        "cashtag": {
+          "type": "string",
+          "description": "Optional Cash App handle for member payouts.",
+          "maxLength": 32,
+          "pattern": "^(\\$[a-zA-Z0-9_]{1,24})?$"
+        },
+        "payoutWallet": {
+          "type": "string",
+          "description": "Optional Ethereum 0x address for royalty splits.",
+          "maxLength": 64,
+          "pattern": "^(0x[a-fA-F0-9]{40})?$"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Bound device fingerprint identifier.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]{3,64}$"
+        },
+        "walletVerified": {
+          "type": "boolean",
+          "description": "Whether the linked Web3 wallet was cryptographically signed (starts false)."
+        },
+        "publicProfileEnabled": {
+          "type": "boolean",
+          "description": "Whether public showcase publishing is toggled on (starts false)."
+        },
+        "cashAppPayoutsEnabled": {
+          "type": "boolean",
+          "description": "Whether Cash App member payouts are toggled on (starts false)."
+        },
+        "web3PayoutsEnabled": {
+          "type": "boolean",
+          "description": "Whether Web3 royalty splits are toggled on (starts false)."
+        },
+        "collabAlertsEnabled": {
+          "type": "boolean",
+          "description": "Whether collaboration notifications are toggled on (starts false)."
+        },
+        "twoStepApprovalEnabled": {
+          "type": "boolean",
+          "description": "Whether passkey step-up approval is toggled on (starts false)."
+        },
+        "sharronEnabled": {
+          "type": "boolean",
+          "description": "Whether Sharron AI Digital Band Manager sign-in opportunity briefings are enabled (starts false)."
+        },
+        "sharronBookGigsEnabled": {
+          "type": "boolean",
+          "description": "Permission allowing Sharron to draft and queue gig bookings/invoices when approved (starts false)."
+        },
+        "sharronSendEpkEnabled": {
+          "type": "boolean",
+          "description": "Permission allowing Sharron to prepare and dispatch EPK press pitches when approved (starts false)."
+        },
+        "sharronOutreachEnabled": {
+          "type": "boolean",
+          "description": "Permission allowing Sharron to initiate collab, POD, distribution, and IP expansion requests when approved (starts false)."
+        },
+        "gettingStartedCompleted": {
+          "type": "boolean",
+          "description": "Whether the member completed the Getting Started walkthrough (starts false)."
+        },
+        "planTier": {
+          "type": "string",
+          "description": "Subscription tier for Bandlinkz Free vs. Pro features (starts 'free').",
+          "enum": ["free", "pro"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable account creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "bandMemberId",
+        "role",
+        "status",
+        "cashtag",
+        "payoutWallet",
+        "deviceId",
+        "walletVerified",
+        "publicProfileEnabled",
+        "cashAppPayoutsEnabled",
+        "web3PayoutsEnabled",
+        "collabAlertsEnabled",
+        "twoStepApprovalEnabled",
+        "sharronEnabled",
+        "sharronBookGigsEnabled",
+        "sharronSendEpkEnabled",
+        "sharronOutreachEnabled",
+        "gettingStartedCompleted",
+        "planTier",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharronOpportunity": {
+      "title": "SharronOpportunity",
+      "description": "Actionable opportunity or agentic proposal discovered by Sharron AI Digital Band Manager for a member.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique opportunity document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Owner UID of the parent member account.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Type of band expansion opportunity.",
+          "enum": ["gig", "epk", "collab", "distribution", "pod", "ip", "strategy"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise opportunity headline.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "summary": {
+          "type": "string",
+          "description": "Actionable explanation of why this opportunity matters.",
+          "minLength": 10,
+          "maxLength": 400
+        },
+        "actionType": {
+          "type": "string",
+          "description": "Executable agentic workflow triggered upon member approval.",
+          "enum": [
+            "draft_gig_booking",
+            "draft_epk_pitch",
+            "propose_collab_request",
+            "propose_ip_protection",
+            "suggest_expansion_roadmap"
+          ]
+        },
+        "requiredPermission": {
+          "type": "string",
+          "description": "Account permission switch required to execute this action.",
+          "enum": [
+            "sharronEnabled",
+            "sharronBookGigsEnabled",
+            "sharronSendEpkEnabled",
+            "sharronOutreachEnabled"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "description": "Opportunity urgency level.",
+          "enum": ["high", "medium", "low"]
+        },
+        "targetEntity": {
+          "type": "string",
+          "description": "Target venue, press outlet, collaborator, or IP asset name.",
+          "maxLength": 120
+        },
+        "locationOrChannel": {
+          "type": "string",
+          "description": "City, platform, or outreach channel.",
+          "maxLength": 120
+        },
+        "proposedFee": {
+          "type": "number",
+          "description": "Optional estimated booking guarantee or budget in USD.",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "draftText": {
+          "type": "string",
+          "description": "Pre-drafted outreach email, gig pitch, or execution plan prepared by Sharron.",
+          "maxLength": 800
+        },
+        "status": {
+          "type": "string",
+          "description": "Current approval lifecycle state.",
+          "enum": ["new", "approved", "executed", "dismissed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when Sharron delivered this opportunity."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "category",
+        "title",
+        "summary",
+        "actionType",
+        "requiredPermission",
+        "priority",
+        "targetEntity",
+        "locationOrChannel",
+        "proposedFee",
+        "draftText",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharronMonthlyUsage": {
+      "title": "SharronMonthlyUsage",
+      "description": "Per-account monthly Sharron AI generation counters enforcing Free and Pro fair-use cost caps.",
+      "type": "object",
+      "properties": {
+        "monthKey": {
+          "type": "string",
+          "description": "UTC billing month key in YYYY-MM format.",
+          "maxLength": 7,
+          "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Owner UID of the parent member account.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "textCalls": {
+          "type": "number",
+          "description": "Count of Sharron briefings and chat requests used this month."
+        },
+        "themeRedesigns": {
+          "type": "number",
+          "description": "Count of Sharron live theme redesigns used this month."
+        },
+        "hdVoiceCalls": {
+          "type": "number",
+          "description": "Count of Gemini HD voice TTS replies used this month."
+        },
+        "transcribeCalls": {
+          "type": "number",
+          "description": "Count of Gemini voice microphone transcriptions used this month."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the monthly usage record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest usage increment."
+        }
+      },
+      "required": [
+        "monthKey",
+        "uid",
+        "textCalls",
+        "themeRedesigns",
+        "hdVoiceCalls",
+        "transcribeCalls",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecurityAuditLog": {
+      "title": "SecurityAuditLog",
+      "description": "Immutable security event recorded under a member account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner UID of the parent member account.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "description": "UID of the user or admin who performed the action.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "action": {
+          "type": "string",
+          "description": "Normalized security event type.",
+          "enum": [
+            "SIGN_IN",
+            "PROFILE_UPDATE",
+            "WALLET_LINKED",
+            "STEP_UP_APPROVED",
+            "ROLE_UPDATED",
+            "RIG_UPDATED",
+            "SHARRON_ACTION"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "description": "Human-readable audit description.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Device identifier at the time of the event.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]{3,64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the audit event."
+        }
+      },
+      "required": ["uid", "actorUid", "action", "summary", "deviceId", "createdAt"]
+    },
+    "MemberPublicProfile": {
+      "title": "MemberPublicProfile",
+      "description": "Public, non-PII showcase profile for a band member (bio, role, quote, and equipment highlights) editable by the assigned active member or Band Admin.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "description": "Canonical band lineup member ID.",
+          "enum": ["maya", "marcus", "elena", "devon"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Public stage name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "position": {
+          "type": "string",
+          "description": "Position or instrument role in the band.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "bio": {
+          "type": "string",
+          "description": "Public artist biography.",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "quote": {
+          "type": "string",
+          "description": "Featured artist pull-quote.",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Portrait image path or HTTPS URL.",
+          "maxLength": 300,
+          "pattern": "^(/src/assets/images/[a-zA-Z0-9_\\-\\.]+|https://[a-zA-Z0-9\\-\\.]+/.*)$"
+        },
+        "equipmentSummary": {
+          "type": "array",
+          "description": "Highlighted live & studio gear items.",
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified member or admin who last updated this profile.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": [
+        "memberId",
+        "name",
+        "position",
+        "bio",
+        "quote",
+        "photoUrl",
+        "equipmentSummary",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted registry of Band Admins with RBAC administration privileges."
+    },
+    "/memberAccounts/{uid}": {
+      "schema": { "$ref": "#/entities/MemberAccount" },
+      "description": "Private, PII-isolated band member accounts initialized with all optional features and Sharron AI permissions switched off."
+    },
+    "/memberAccounts/{uid}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityAuditLog" },
+      "description": "Append-only per-account security audit trail gated by parent account existence."
+    },
+    "/memberAccounts/{uid}/sharronInbox/{itemId}": {
+      "schema": { "$ref": "#/entities/SharronOpportunity" },
+      "description": "Private Sharron AI Digital Band Manager opportunity inbox scoped strictly to the member account."
+    },
+    "/memberAccounts/{uid}/aiUsage/{monthKey}": {
+      "schema": { "$ref": "#/entities/SharronMonthlyUsage" },
+      "description": "Private monthly Sharron AI usage quota counters enforcing monotonic increments per member account."
+    },
+    "/memberProfiles/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberPublicProfile" },
+      "description": "Public, non-PII band member showcase overrides editable only by the assigned active member or a Band Admin."
+    }
+  }
+}

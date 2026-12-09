@@ -1,0 +1,586 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Catch-All: Explicit Deny-by-Default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // SHARED AUTHENTICATION, IDENTITY & VALIDATION HELPERS
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    // Pure token check (safe for list rules without get()/exists())
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'sovranly.ip@gmail.com';
+    }
+
+    // Full admin check for get/create/update/delete operations
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidMonthKey(key) {
+      return key is string && key.size() == 7 && key.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 254 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidDeviceId(val) {
+      return val is string && val.size() >= 3 && val.size() <= 64 && val.matches('^[a-zA-Z0-9_-]{3,64}$');
+    }
+
+    function isValidCashtag(val) {
+      return val is string && val.size() <= 32 && val.matches('^(\\$[a-zA-Z0-9_]{1,24})?$');
+    }
+
+    function isValidWallet(val) {
+      return val is string && val.size() <= 64 && val.matches('^(0x[a-fA-F0-9]{40})?$');
+    }
+
+    function isValidPhotoUrl(val) {
+      return val is string && val.size() >= 1 && val.size() <= 300 &&
+        val.matches('^(/src/assets/images/[a-zA-Z0-9_.-]+|https://[a-zA-Z0-9.-]+/.*)$');
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATION BLUEPRINTS (Synced with firebase-blueprint.json)
+    // =========================================================================
+
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        isValidEmail(data.email) &&
+        isValidId(data.grantedBy) &&
+        data.grantedBy == request.auth.uid &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMemberAccount(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'bandMemberId',
+          'role',
+          'status',
+          'cashtag',
+          'payoutWallet',
+          'deviceId',
+          'walletVerified',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'bandMemberId',
+          'role',
+          'status',
+          'cashtag',
+          'payoutWallet',
+          'deviceId',
+          'walletVerified',
+          'publicProfileEnabled',
+          'cashAppPayoutsEnabled',
+          'web3PayoutsEnabled',
+          'collabAlertsEnabled',
+          'twoStepApprovalEnabled',
+          'sharronEnabled',
+          'sharronBookGigsEnabled',
+          'sharronSendEpkEnabled',
+          'sharronOutreachEnabled',
+          'gettingStartedCompleted',
+          'planTier',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        isValidEmail(data.email) &&
+        data.displayName is string && data.displayName.size() <= 80 &&
+        data.bandMemberId is string && data.bandMemberId in ['maya', 'marcus', 'elena', 'devon', 'unassigned'] &&
+        data.role is string && data.role in ['Band Admin', 'Band Member', 'Tour Manager'] &&
+        data.status is string && data.status in ['pending', 'active', 'suspended'] &&
+        isValidCashtag(data.cashtag) &&
+        isValidWallet(data.payoutWallet) &&
+        isValidDeviceId(data.deviceId) &&
+        data.walletVerified is bool &&
+        (!('publicProfileEnabled' in data) || data.publicProfileEnabled is bool) &&
+        (!('cashAppPayoutsEnabled' in data) || data.cashAppPayoutsEnabled is bool) &&
+        (!('web3PayoutsEnabled' in data) || data.web3PayoutsEnabled is bool) &&
+        (!('collabAlertsEnabled' in data) || data.collabAlertsEnabled is bool) &&
+        (!('twoStepApprovalEnabled' in data) || data.twoStepApprovalEnabled is bool) &&
+        (!('sharronEnabled' in data) || data.sharronEnabled is bool) &&
+        (!('sharronBookGigsEnabled' in data) || data.sharronBookGigsEnabled is bool) &&
+        (!('sharronSendEpkEnabled' in data) || data.sharronSendEpkEnabled is bool) &&
+        (!('sharronOutreachEnabled' in data) || data.sharronOutreachEnabled is bool) &&
+        (!('gettingStartedCompleted' in data) || data.gettingStartedCompleted is bool) &&
+        (!('planTier' in data) || (data.planTier is string && data.planTier in ['free', 'pro'])) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasAllNewAccountTogglesOff(data) {
+      return data.keys().hasAll([
+          'publicProfileEnabled',
+          'cashAppPayoutsEnabled',
+          'web3PayoutsEnabled',
+          'collabAlertsEnabled',
+          'twoStepApprovalEnabled',
+          'sharronEnabled',
+          'sharronBookGigsEnabled',
+          'sharronSendEpkEnabled',
+          'sharronOutreachEnabled',
+          'gettingStartedCompleted',
+          'planTier'
+        ]) &&
+        data.walletVerified == false &&
+        data.publicProfileEnabled == false &&
+        data.cashAppPayoutsEnabled == false &&
+        data.web3PayoutsEnabled == false &&
+        data.collabAlertsEnabled == false &&
+        data.twoStepApprovalEnabled == false &&
+        data.sharronEnabled == false &&
+        data.sharronBookGigsEnabled == false &&
+        data.sharronSendEpkEnabled == false &&
+        data.sharronOutreachEnabled == false &&
+        data.gettingStartedCompleted == false &&
+        data.planTier == 'free' &&
+        data.cashtag == '' &&
+        data.payoutWallet == '';
+    }
+
+    function isValidSharronOpportunity(data, uid, itemId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'category',
+          'title',
+          'summary',
+          'actionType',
+          'requiredPermission',
+          'priority',
+          'targetEntity',
+          'locationOrChannel',
+          'proposedFee',
+          'draftText',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'uid',
+          'category',
+          'title',
+          'summary',
+          'actionType',
+          'requiredPermission',
+          'priority',
+          'targetEntity',
+          'locationOrChannel',
+          'proposedFee',
+          'draftText',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == itemId &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.category is string && data.category in ['gig', 'epk', 'collab', 'distribution', 'pod', 'ip', 'strategy'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 400 &&
+        data.actionType is string && data.actionType in [
+          'draft_gig_booking',
+          'draft_epk_pitch',
+          'propose_collab_request',
+          'propose_ip_protection',
+          'suggest_expansion_roadmap'
+        ] &&
+        data.requiredPermission is string && data.requiredPermission in [
+          'sharronEnabled',
+          'sharronBookGigsEnabled',
+          'sharronSendEpkEnabled',
+          'sharronOutreachEnabled'
+        ] &&
+        data.priority is string && data.priority in ['high', 'medium', 'low'] &&
+        data.targetEntity is string && data.targetEntity.size() <= 120 &&
+        data.locationOrChannel is string && data.locationOrChannel.size() <= 120 &&
+        data.proposedFee is number && data.proposedFee >= 0 && data.proposedFee <= 1000000 &&
+        data.draftText is string && data.draftText.size() <= 800 &&
+        data.status is string && data.status in ['new', 'approved', 'executed', 'dismissed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiUsage(data, uid, monthKey) {
+      return data.keys().hasAll([
+          'monthKey',
+          'uid',
+          'textCalls',
+          'themeRedesigns',
+          'hdVoiceCalls',
+          'transcribeCalls',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'monthKey',
+          'uid',
+          'textCalls',
+          'themeRedesigns',
+          'hdVoiceCalls',
+          'transcribeCalls',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidMonthKey(data.monthKey) &&
+        data.monthKey == monthKey &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.textCalls is int && data.textCalls >= 0 && data.textCalls <= 5000 &&
+        data.themeRedesigns is int && data.themeRedesigns >= 0 && data.themeRedesigns <= 5000 &&
+        data.hdVoiceCalls is int && data.hdVoiceCalls >= 0 && data.hdVoiceCalls <= 5000 &&
+        data.transcribeCalls is int && data.transcribeCalls >= 0 && data.transcribeCalls <= 5000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, uid) {
+      return data.keys().hasAll(['uid', 'actorUid', 'action', 'summary', 'deviceId', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'actorUid', 'action', 'summary', 'deviceId', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        isValidId(data.actorUid) &&
+        data.actorUid == request.auth.uid &&
+        data.action is string && data.action in [
+          'SIGN_IN',
+          'PROFILE_UPDATE',
+          'WALLET_LINKED',
+          'STEP_UP_APPROVED',
+          'ROLE_UPDATED',
+          'RIG_UPDATED',
+          'SHARRON_ACTION'
+        ] &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 160 &&
+        isValidDeviceId(data.deviceId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEquipmentList(items) {
+      return items is list &&
+        items.size() <= 16 &&
+        (items.size() == 0 || (items[0] is string && items[0].size() >= 1 && items[0].size() <= 100));
+    }
+
+    function isValidMemberProfile(data, memberId) {
+      return data.keys().hasAll([
+          'memberId',
+          'name',
+          'position',
+          'bio',
+          'quote',
+          'photoUrl',
+          'equipmentSummary',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'memberId',
+          'name',
+          'position',
+          'bio',
+          'quote',
+          'photoUrl',
+          'equipmentSummary',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.memberId is string &&
+        data.memberId in ['maya', 'marcus', 'elena', 'devon'] &&
+        data.memberId == memberId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.position is string && data.position.size() >= 1 && data.position.size() <= 80 &&
+        data.bio is string && data.bio.size() >= 10 && data.bio.size() <= 600 &&
+        data.quote is string && data.quote.size() >= 2 && data.quote.size() <= 240 &&
+        isValidPhotoUrl(data.photoUrl) &&
+        isValidEquipmentList(data.equipmentSummary) &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
+    // Master Gate helpers
+    function parentAccountExists(uid) {
+      return exists(/databases/$(database)/documents/memberAccounts/$(uid));
+    }
+
+    function parentAccountNotSuspended(uid) {
+      return parentAccountExists(uid) &&
+        get(/databases/$(database)/documents/memberAccounts/$(uid)).data.status != 'suspended';
+    }
+
+    function canEditMemberProfile(memberId) {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/memberAccounts/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/memberAccounts/$(request.auth.uid)).data.status == 'active' &&
+        get(/databases/$(database)/documents/memberAccounts/$(request.auth.uid)).data.bandMemberId == memberId
+      );
+    }
+
+    // =========================================================================
+    // COLLECTION: /admins/{uid}
+    // =========================================================================
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(uid) &&
+        isAdmin() &&
+        isValidAdminRecord(incoming(), uid) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    // =========================================================================
+    // COLLECTION: /memberAccounts/{uid} (PII-Isolated Private Account Records)
+    // =========================================================================
+    match /memberAccounts/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+
+      // Secure list query: strictly evaluates resource.data or pure token check (no get()/exists())
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid) ||
+        isBootstrappedAdmin();
+
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMemberAccount(incoming(), uid) &&
+        hasAllNewAccountTogglesOff(incoming()) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isBootstrappedAdmin() && incoming().role == 'Band Admin' && incoming().status == 'active') ||
+          (incoming().role == 'Band Member' && incoming().status == 'pending' && incoming().bandMemberId == 'unassigned')
+        );
+
+      allow update: if isValidId(uid) &&
+        isVerifiedUser() &&
+        isValidMemberAccount(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(uid) &&
+            existing().status != 'suspended' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'displayName',
+              'cashtag',
+              'payoutWallet',
+              'deviceId',
+              'walletVerified',
+              'publicProfileEnabled',
+              'cashAppPayoutsEnabled',
+              'web3PayoutsEnabled',
+              'collabAlertsEnabled',
+              'twoStepApprovalEnabled',
+              'sharronEnabled',
+              'sharronBookGigsEnabled',
+              'sharronSendEpkEnabled',
+              'sharronOutreachEnabled',
+              'gettingStartedCompleted',
+              'planTier',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            !(uid == request.auth.uid && (incoming().role != 'Band Admin' || incoming().status != 'active')) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'role',
+              'status',
+              'bandMemberId',
+              'planTier',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+
+      // =======================================================================
+      // SUBCOLLECTION: /memberAccounts/{uid}/auditLogs/{logId}
+      // =======================================================================
+      match /auditLogs/{logId} {
+        allow get: if isValidId(uid) && isValidId(logId) && (isOwner(uid) || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(uid) &&
+          isValidId(logId) &&
+          isVerifiedUser() &&
+          isValidAuditLog(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          (
+            (isOwner(uid) && parentAccountNotSuspended(uid)) ||
+            (isAdmin() && parentAccountExists(uid))
+          );
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // =======================================================================
+      // SUBCOLLECTION: /memberAccounts/{uid}/sharronInbox/{itemId}
+      // =======================================================================
+      match /sharronInbox/{itemId} {
+        allow get: if isValidId(uid) && isValidId(itemId) && (isOwner(uid) || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(uid) &&
+          isValidId(itemId) &&
+          isOwner(uid) &&
+          parentAccountNotSuspended(uid) &&
+          isValidSharronOpportunity(incoming(), uid, itemId) &&
+          incoming().status == 'new' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(uid) &&
+          isValidId(itemId) &&
+          isOwner(uid) &&
+          parentAccountNotSuspended(uid) &&
+          isValidSharronOpportunity(incoming(), uid, itemId) &&
+          incoming().id == existing().id &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'executed' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidId(uid) &&
+          isValidId(itemId) &&
+          isOwner(uid) &&
+          parentAccountNotSuspended(uid);
+      }
+
+      // =======================================================================
+      // SUBCOLLECTION: /memberAccounts/{uid}/aiUsage/{monthKey}
+      // =======================================================================
+      match /aiUsage/{monthKey} {
+        allow get: if isValidId(uid) && isValidMonthKey(monthKey) && (isOwner(uid) || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(uid) &&
+          isValidMonthKey(monthKey) &&
+          isOwner(uid) &&
+          parentAccountNotSuspended(uid) &&
+          isValidAiUsage(incoming(), uid, monthKey) &&
+          incoming().textCalls <= 1 &&
+          incoming().themeRedesigns <= 1 &&
+          incoming().hdVoiceCalls <= 1 &&
+          incoming().transcribeCalls <= 1 &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(uid) &&
+          isValidMonthKey(monthKey) &&
+          isOwner(uid) &&
+          parentAccountNotSuspended(uid) &&
+          isValidAiUsage(incoming(), uid, monthKey) &&
+          incoming().uid == existing().uid &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().textCalls >= existing().textCalls &&
+          incoming().themeRedesigns >= existing().themeRedesigns &&
+          incoming().hdVoiceCalls >= existing().hdVoiceCalls &&
+          incoming().transcribeCalls >= existing().transcribeCalls &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'textCalls',
+            'themeRedesigns',
+            'hdVoiceCalls',
+            'transcribeCalls',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // COLLECTION: /memberProfiles/{memberId} (Public Non-PII Showcase Split)
+    // =========================================================================
+    match /memberProfiles/{memberId} {
+      allow get: if isValidId(memberId) && memberId in ['maya', 'marcus', 'elena', 'devon'];
+      allow list: if resource.data.memberId in ['maya', 'marcus', 'elena', 'devon'];
+
+      allow create: if isValidId(memberId) &&
+        isVerifiedUser() &&
+        canEditMemberProfile(memberId) &&
+        isValidMemberProfile(incoming(), memberId) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(memberId) &&
+        isVerifiedUser() &&
+        canEditMemberProfile(memberId) &&
+        isValidMemberProfile(incoming(), memberId) &&
+        incoming().memberId == existing().memberId &&
+        incoming().updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'position',
+          'bio',
+          'quote',
+          'photoUrl',
+          'equipmentSummary',
+          'updatedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+  }
+}

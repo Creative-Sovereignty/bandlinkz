@@ -1,0 +1,8 @@
+{
+  "name": "Bandlinkz",
+  "description": "Minimalist indie artist link hub featuring 30-second song previews, EPK, tour dates, collab hub, 0%-cut Cash App shop, cloud merch canvas, smart splits, sovranlyIP.com IP bridge, and Sharron AI voice manager.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
